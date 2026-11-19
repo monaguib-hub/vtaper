@@ -294,3 +294,6 @@ details.how summary::after{content:" +";color:var(--dim)} details.how[open] summ
 .wm b{font-size:15px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media (min-width:700px){.pg-in{padding-bottom:170px}}
+/* v2.0.1: keep the bottom of each exercise reachable while the rest timer is showing */
+.fx-nav{pointer-events:none} .fx-nav button,.fx-nav .pdots i{pointer-events:auto}
+.focus:has(.timer.on) .pg-in{padding-bottom:260px}
