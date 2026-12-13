@@ -162,7 +162,7 @@ function drawToday(){
   $("#v-today").innerHTML=`
   <header class="pg-h"><p class="muted">${esc(fmtDL(td))}</p><h1>${greet}</h1></header>
   ${!S.sessions.length?`<button class="card backup" id="imp0"><b>Bring over your logged workouts</b><span class="muted">Import your V-Taper backup file so last-time weights and suggestions carry over.</span><span class="pill">Import backup</span></button><input type="file" id="imp0f" accept="application/json,.json" hidden>`:""}
-  ${S.cur?`<button class="resume" id="resume"><span><b>Workout in progress</b><span class="muted">${esc(prog(S.cur.place)[S.cur.k].title)}, started ${clock((Date.now()-S.cur.start)/1000)} ago</span></span><span class="pill pri">Resume</span></button>`:""}
+  ${S.cur?`<button class="resume" id="resume"><span><b>Workout in progress</b><span class="muted">${esc(prog(S.cur.place)[S.cur.k].title)}, started ${clock((Date.now()-S.cur.start)/1000)} ago</span></span><span class="pill pri">Resume</span></button><button class="cancelcur" id="cancelcur">Cancel this workout</button>`:""}
   <article class="hero">
     <div class="hero-top"><span class="tag">${k===S.next?"Next in rotation":"Chosen workout"}</span><span class="tag ph-${wi.phase.toLowerCase()}">${wi.phase}</span></div>
     <h2 class="hero-t">${esc(W.title.replace(" (no gym)",""))}</h2>
@@ -198,6 +198,7 @@ function drawToday(){
   $$("#v-today [data-h]").forEach(b=>b.onclick=()=>{const d=S.daily[td]=S.daily[td]||{};d[b.dataset.h]=d[b.dataset.h]?0:1;save();drawToday();if(d[b.dataset.h])haptic()});
   $("#start").onclick=()=>{const go2=()=>startWorkout(k,place);S.cur?confirmSheet("Start a new workout?","The workout in progress will be discarded. Finish it first if you want to keep it.","Discard and start",go2,true):go2()};
   if($("#resume"))$("#resume").onclick=()=>openFocus();
+  if($("#cancelcur"))$("#cancelcur").onclick=cancelWorkout;
   if($("#bk"))$("#bk").onclick=()=>exportData();
   if($("#imp0")){$("#imp0").onclick=()=>$("#imp0f").click();$("#imp0f").onchange=ev=>importData(ev.target.files[0])}
 }
@@ -220,7 +221,7 @@ function openFocus(){
   const pages=[warmPage(c)].concat(list.map((r,i)=>exPage(c,r,i,list.length,wi))).concat([endPage(c,list)]);
   f.innerHTML=`<header class="fx-h"><button class="ib" id="fx-min" aria-label="Minimise workout">${IC.down}</button>
     <div class="fx-tt"><b>${esc(W.title.replace(" (no gym)",""))}</b><span id="fx-el">0:00</span></div>
-    <button class="txtbtn" id="fx-fin">Finish</button></header>
+    <span class="fx-act"><button class="txtbtn quiet" id="fx-cancel">Cancel</button><button class="txtbtn" id="fx-fin">Finish</button></span></header>
     <div class="fx-bar"><i id="fx-pb"></i></div>
     <div class="pager" id="pager">${pages.map((p,i)=>`<div class="page" data-pg="${i}">${p}</div>`).join("")}</div>
     <nav class="fx-nav"><button class="ib" id="pv" aria-label="Previous exercise">${IC.left}</button><div class="pdots" id="pdots">${pages.map((_,i)=>`<i data-d="${i}"></i>`).join("")}</div><button class="ib" id="nx" aria-label="Next exercise">${IC.right}</button></nav>
@@ -230,7 +231,7 @@ function openFocus(){
   let st=0;pager.addEventListener("scroll",()=>{clearTimeout(st);st=setTimeout(()=>{const p=Math.round(pager.scrollLeft/pager.clientWidth);if(p!==c.page){c.page=p;save()}paintDots()},80)});
   $("#pv").onclick=()=>gotoPage((c.page||0)-1);$("#nx").onclick=()=>gotoPage((c.page||0)+1);
   $$("#pdots i").forEach(d=>d.onclick=()=>gotoPage(+d.dataset.d));
-  $("#fx-min").onclick=closeFocus;$("#fx-fin").onclick=()=>finishFlow();
+  $("#fx-min").onclick=closeFocus;$("#fx-fin").onclick=()=>finishFlow();$("#fx-cancel").onclick=cancelWorkout;
   wireSets(f);wireWarm(f);wireMedia(f);paintDots();progress();
   clearInterval(fx.el);const el=()=>{const e=$("#fx-el");if(e)e.textContent=clock((Date.now()-c.start)/1000)};el();fx.el=setInterval(el,1000);
   $("#tplus").onclick=()=>{if(Date.now()>tEnd)tEnd=Date.now();tEnd+=15000;tTot+=15;$("#timer").classList.remove("end");runTimer()};
@@ -240,6 +241,11 @@ function openFocus(){
 function gotoPage(p){const pg=$("#pager");p=Math.max(0,Math.min(fx.pages-1,p));pg.scrollTo({left:p*pg.clientWidth,behavior:reduce?"auto":"smooth"})}
 function paintDots(){const p=S.cur?S.cur.page||0:0;$$("#pdots i").forEach((d,i)=>d.className=i===p?"on":"");
   const pv=$("#pv"),nx=$("#nx");if(pv)pv.disabled=p===0;if(nx)nx.disabled=p===fx.pages-1}
+function cancelWorkout(){if(!S.cur)return;
+  const c=S.cur,done=Object.values(c.sets||{}).reduce((n,a)=>n+(a||[]).filter(v=>v&&v[2]).length,0);
+  sheet(`<h2 class="sh-t">Cancel this workout?</h2><p class="muted">${done?`${done} ticked set${done>1?"s":""} will be thrown away. `:""}Nothing is saved, and it won't count toward your week or move the rotation on.</p><div class="row2"><button class="btn ghost" data-k>Keep going</button><button class="btn danger" data-x>Cancel workout</button></div>`,
+    (b,close)=>{b.querySelector("[data-k]").onclick=close;b.querySelector("[data-x]").onclick=()=>{close();S.cur=null;save();
+      if(!$("#focus").hidden)closeFocus();else render();toast("Workout cancelled. Nothing was saved.")}})}
 function closeFocus(){const f=$("#focus");f.hidden=true;f.innerHTML="";document.body.classList.remove("lock");
   if(fx){clearInterval(fx.el);fx.obs.forEach(o=>o.disconnect());cancelAnimationFrame(fx.raf);clearInterval(fx.ph)}fx=null;stopTimer();render()}
 function warmPage(c){

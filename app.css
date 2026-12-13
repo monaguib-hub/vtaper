@@ -297,3 +297,8 @@ details.how summary::after{content:" +";color:var(--dim)} details.how[open] summ
 /* v2.0.1: keep the bottom of each exercise reachable while the rest timer is showing */
 .fx-nav{pointer-events:none} .fx-nav button,.fx-nav .pdots i{pointer-events:auto}
 .focus:has(.timer.on) .pg-in{padding-bottom:260px}
+
+/* cancel workout */
+.fx-act{display:flex;align-items:center;gap:4px}
+.txtbtn.quiet{color:var(--mut);font-weight:600}
+.cancelcur{display:block;margin:8px auto 0;padding:6px 10px;font-size:13px;font-weight:600;color:var(--mut);text-decoration:underline}
