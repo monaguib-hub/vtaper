@@ -302,3 +302,14 @@ details.how summary::after{content:" +";color:var(--dim)} details.how[open] summ
 .fx-act{display:flex;align-items:center;gap:4px}
 .txtbtn.quiet{color:var(--mut);font-weight:600}
 .cancelcur{display:block;margin:8px auto 0;padding:6px 10px;font-size:13px;font-weight:600;color:var(--mut);text-decoration:underline}
+
+/* next-time choice */
+.nextbox{margin:14px 0 4px}
+.nx-t{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:0 0 6px}
+.nxseg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.nxseg button{border:1px solid var(--line);background:var(--s2);color:var(--fg);border-radius:12px;padding:9px 6px;font-weight:700;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.2;min-height:48px}
+.nxseg button small{font-weight:600;font-size:10px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+.nxseg button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.nxseg button[aria-pressed="true"] small{color:var(--acc-ink)}
+.nx-why{margin:6px 0 0}
+.nxv{font-weight:700;white-space:nowrap}.nxv.up{color:var(--ok)}.nxv.down{color:var(--warn)}

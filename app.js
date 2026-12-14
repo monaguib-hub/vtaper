@@ -62,7 +62,7 @@ const kgTxt=v=>{const n=num(v);return n==null?"":(Math.round(n*100)/100).toStrin
 
 /* ---------- state ---------- */
 const LS="vtaper.app.v2";
-function fresh(){return{v:2,logs:{},sessions:[],next:"A",place:"gym",body:[],daily:{},cur:null,lastBackup:0,step:2.5,seeded:false}}
+function fresh(){return{v:2,logs:{},sessions:[],next:"A",place:"gym",body:[],daily:{},cur:null,lastBackup:0,step:2.5,seeded:false,plan:{}}}
 let S=fresh();
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(fresh(),JSON.parse(r))}catch(e){}
 if(!S.seeded&&!S.sessions.length&&typeof SEED!=="undefined"){
@@ -203,16 +203,31 @@ function drawToday(){
   if($("#imp0")){$("#imp0").onclick=()=>$("#imp0f").click();$("#imp0f").onchange=ev=>importData(ev.target.files[0])}
 }
 
+/* ---------- next-time choice (keep / increase / lower) ---------- */
+function suggestDec(id,reps,sets){const kd=kind(id);if(kd==="time")return null;const done=(sets||[]).filter(v=>v&&v[2]),top=topOf(reps);
+  return done.length&&top&&done.length===sets.length&&done.every(v=>num(v[1])>=top)?"up":"keep"}
+function nextBlock(c,i,id,reps){const kd=kind(id);if(kd==="time")return"";
+  const sets=c.sets[i]||[],sug=suggestDec(id,reps,sets),cur=(c.next||{})[i]||sug,isKg=kd==="kg";
+  const kgNow=isKg?Math.max(0,...sets.map(v=>num(v[0])||0)):0;
+  const lab=d=>isKg?(d==="up"?(kgNow?`Increase to ${kgTxt(kgNow+S.step)} kg`:`Increase +${S.step} kg`):d==="down"?(kgNow>S.step?`Lower to ${kgTxt(kgNow-S.step)} kg`:"Lower"):(kgNow?`Keep ${kgTxt(kgNow)} kg`:"Keep"))
+    :(d==="up"?"Harder":d==="down"?"Easier":"Same");
+  return`<h4 class="nx-t">Next time</h4><div class="nxseg" role="group" aria-label="Next time for ${esc(EX[id].name)}">${["down","keep","up"].map(d=>`<button data-nxc="${i}" data-d="${d}" aria-pressed="${cur===d}">${esc(lab(d))}${d===sug?"<small>suggested</small>":""}</button>`).join("")}</div>
+    <p class="fine nx-why">${sug==="up"?`You hit ${topOf(reps)} on every set, so going up is suggested.`:isKg?"Go up once you hit the top of the rep range on every set. Choose Lower if it hurt your joints.":"Make it harder once you hit the top of the range on every set."}</p>`}
+function paintNext(i){const el=document.querySelector(`[data-nb="${i}"]`);if(el&&fx&&S.cur){const[id,reps]=fx.list[i];el.innerHTML=nextBlock(S.cur,i,id,reps)}}
+
 /* ---------- WORKOUT (focus mode) ---------- */
 function startWorkout(k,place){
   const n=nextN(),w=wkOfN(n),list=listFor(k,w,place);
   const sets={};
-  list.forEach(([id,reps,,,,base],i)=>{const cnt=setsFor(base,id,w),l=lastLog(id),kd=kind(id);
+  const planned={};
+  list.forEach(([id,reps,,,,base],i)=>{const cnt=setsFor(base,id,w),l=lastLog(id),kd=kind(id),pl=l&&(S.plan||{})[id],dk=pl?(pl.dec==="up"?1:pl.dec==="down"?-1:0):0;
     sets[i]=Array.from({length:cnt},(_,j)=>{const p=l&&(l.s[j]||l.s[l.s.length-1]);
-      const kg=kd==="kg"&&p?kgTxt(p[0]):"";
-      const r=p&&p[1]?String(p[1]):String(kd==="time"?topOf(reps):lowOf(reps)||topOf(reps)||"");
-      return[kg,r,0]})});
-  S.cur={k,place,w,n,start:Date.now(),sets,page:0,warm:{}};pick=null;save();openFocus();
+      let kg=kd==="kg"&&p?kgTxt(p[0]):"";
+      let r=p&&p[1]?String(p[1]):String(kd==="time"?topOf(reps):lowOf(reps)||topOf(reps)||"");
+      if(kd==="kg"&&dk&&num(kg)!=null){kg=kgTxt(Math.max(0,num(kg)+dk*S.step));if(dk>0)r=String(lowOf(reps)||r)}
+      return[kg,r,0]});
+    if(pl&&kd!=="time")planned[i]={dec:pl.dec,d:pl.d,kg:kd==="kg"?Math.max(0,...sets[i].map(v=>num(v[0])||0)):null}});
+  S.cur={k,place,w,n,start:Date.now(),sets,page:0,warm:{},planned,next:{}};pick=null;save();openFocus();
 }
 let fx=null; // focus runtime
 function openFocus(){
@@ -268,7 +283,9 @@ function media(e){
 function exPage(c,[id,reps,rir0,restTxt,rest,base],i,total,wi){
   const e=EX[id],kd=kind(id),rir=rir0==="—"?null:(wi.rir||rir0),n=(c.sets[i]||[]).length,l=lastLog(id);
   const top=topOf(reps),unit=kd==="time"?"min":kd==="hold"?"sec":"reps";
-  let hint="";if(l&&kd!=="time"&&top&&l.s.length&&l.s.every(x=>num(x[1])>=top))
+  let hint="";const pl=(c.planned||{})[i];
+  if(pl)hint=`<div class="hint plan ${pl.dec}"><span><b>${pl.dec==="up"?(kd==="kg"?"↑ Today: go up.":"↑ Today: make it harder."):pl.dec==="down"?(kd==="kg"?"↓ Today: go lighter.":"↓ Today: make it easier."):"= Today: same as last time."}</b> ${kd==="kg"?(pl.kg?`${kgTxt(pl.kg)} kg is filled in for you. `:""):pl.dec==="up"?"Lower for 3 s, add a pause, or do 1–2 more reps. ":pl.dec==="down"?"Fewer reps or less lean. ":"Same reps, clean form. "}<span class="muted">You chose this on ${esc(fmtD(pl.d))}.</span></span></div>`;
+  else if(l&&kd!=="time"&&top&&l.s.length&&l.s.every(x=>num(x[1])>=top))
     hint=kd==="kg"?`<div class="hint"><span>You hit ${top} ${unit} on every set last time. Go up a weight today.</span><button class="mini pri" data-bump="${i}">+${S.step} kg to all sets</button></div>`
       :`<div class="hint"><span>You hit the top of the range last time. Make it harder: slower lowering, a longer pause, or more lean.</span></div>`;
   const rows=(c.sets[i]||[]).map((v,j)=>setRow(id,kd,i,j,v,unit)).join("");
@@ -278,6 +295,7 @@ function exPage(c,[id,reps,rir0,restTxt,rest,base],i,total,wi){
   ${l?`<p class="last">Last time, ${esc(fmtD(l.d))}: <b>${esc(entryTxt(id,l))}</b></p>`:`<p class="last">First time logging this one. Start light.</p>`}
   ${hint}
   <div class="sets" data-ex="${i}">${rows}</div>
+  <div class="nextbox" data-nb="${i}">${nextBlock(c,i,id,reps)}</div>
   <details class="how"><summary>How to do it safely</summary>
     <h4>Steps</h4><ol>${e.steps.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>
     <h4>Avoid</h4><ul>${e.mistakes.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
@@ -294,13 +312,14 @@ function setRow(id,kd,i,j,v,unit){
     <button class="chk" aria-pressed="${done}" aria-label="Mark set ${j+1} done" data-i="${i}" data-j="${j}">${IC.chk}</button></div>`}
 function wireSets(root){
   const c=S.cur;
-  root.querySelectorAll(".set input").forEach(inp=>inp.addEventListener("input",()=>{const v=c.sets[+inp.dataset.i][+inp.dataset.j];v[+inp.dataset.k]=inp.value.trim();save()}));
+  root.addEventListener("click",e=>{const b=e.target.closest("[data-nxc]");if(!b)return;const i=+b.dataset.nxc;c.next=c.next||{};c.next[i]=b.dataset.d;save();paintNext(i);haptic(5)});
+  root.querySelectorAll(".set input").forEach(inp=>inp.addEventListener("input",()=>{const v=c.sets[+inp.dataset.i][+inp.dataset.j];v[+inp.dataset.k]=inp.value.trim();save();paintNext(+inp.dataset.i)}));
   root.querySelectorAll(".sb").forEach(b=>b.onclick=()=>{const inp=b.parentElement.querySelector("input"),i=+inp.dataset.i,j=+inp.dataset.j,k=+inp.dataset.k;
     const id=fx.list[i][0],kd=kind(id),stepv=k===0?S.step:kd==="hold"?5:1;
     let v=num(inp.value);if(v==null)v=k===0?0:0;v=Math.max(0,Math.round((v+(b.dataset.a==="+"?stepv:-stepv))*100)/100);
-    inp.value=kgTxt(v);c.sets[i][j][k]=inp.value;save();haptic(5)});
+    inp.value=kgTxt(v);c.sets[i][j][k]=inp.value;save();paintNext(i);haptic(5)});
   root.querySelectorAll(".chk").forEach(b=>b.onclick=()=>{const i=+b.dataset.i,j=+b.dataset.j,v=c.sets[i][j];v[2]=v[2]?0:1;save();
-    b.setAttribute("aria-pressed",!!v[2]);b.closest(".set").classList.toggle("done",!!v[2]);progress();
+    b.setAttribute("aria-pressed",!!v[2]);b.closest(".set").classList.toggle("done",!!v[2]);progress();paintNext(i);
     if(v[2]){haptic(15);const[id,, ,,rest]=fx.list[i];const n=c.sets[i].length;
       const last=c.sets[i].every(x=>x[2]);
       if(rest&&!TIMED.has(id))startTimer(rest,j+1<n?`Next: set ${j+2} of ${EX[id].name}`:`Next: ${i+1<fx.list.length?EX[fx.list[i+1][0]].name:"finish"}`);
@@ -369,11 +388,12 @@ function finishFlow(){const c=S.cur;let d=0;Object.values(c.sets).forEach(a=>a.f
 function finish(){
   const c=S.cur,list=listFor(c.k,c.w,c.place),sid="s"+Date.now(),d=today();
   const ex=[],prs=[];let vol=0,sets=0;
-  list.forEach(([id],i)=>{const s=(c.sets[i]||[]).filter(v=>v[2]).map(v=>[v[0],v[1]]);if(!s.length)return;
+  list.forEach(([id,reps],i)=>{const s=(c.sets[i]||[]).filter(v=>v[2]).map(v=>[v[0],v[1]]);if(!s.length)return;
     const prev=(S.logs[id]||[]).map(e=>bestOf(e,id)).filter(x=>x!=null),pb=prev.length?Math.max(...prev):null;
     const entry={d,sid,s},b=bestOf(entry,id);
     if(b!=null&&pb!=null&&b>pb+1e-9){const ts=topSet(entry,id);prs.push({id,txt:setTxt(id,ts[0],ts[1])})}
     S.logs[id]=(S.logs[id]||[]).concat([entry]);ex.push({id,s});
+    if(kind(id)!=="time"){S.plan=S.plan||{};S.plan[id]={dec:(c.next||{})[i]||suggestDec(id,reps,c.sets[i]),d}}
     s.forEach(x=>{sets++;if(kind(id)==="kg")vol+=(num(x[0])||0)*(num(x[1])||0)})});
   const sess={id:sid,d,k:c.k,place:c.place,n:c.n,w:c.w,dur:Math.round((Date.now()-c.start)/1000),vol:Math.round(vol),sets,prs,ex};
   S.sessions.push(sess);S.next=ROT[(ROT.indexOf(c.k)+1)%4];S.cur=null;save();closeFocus();showSummary(sess,true)}
@@ -383,6 +403,9 @@ function showSummary(s,fresh){const W=prog(s.place)[s.k];
   <div class="sumgrid"><div><b>${s.dur?fmtDur(s.dur):"–"}</b><span>duration</span></div><div><b>${s.vol.toLocaleString("en")}</b><span>kg lifted</span></div><div><b>${s.sets}</b><span>sets</span></div></div>
   ${s.prs.length?`<div class="prbox"><h3>${IC.trophy} New personal record${s.prs.length>1?"s":""}</h3><ul>${s.prs.map(p=>`<li><span>${esc(EX[p.id].name)}</span><b>${esc(p.txt)}</b></li>`).join("")}</ul></div>`:fresh?`<p class="muted center">No new records today. Consistent sessions are what build them.</p>`:""}
   <h3 class="sub">Exercises</h3><ul class="exlist">${s.ex.map(e=>`<li><span>${esc(EX[e.id].name)}</span><span class="muted">${esc(entryTxt(e.id,e))}</span></li>`).join("")}</ul>
+  ${fresh&&s.ex.some(e=>(S.plan||{})[e.id])?`<h3 class="sub">Next time</h3><ul class="exlist">${s.ex.filter(e=>(S.plan||{})[e.id]).map(e=>{const p=S.plan[e.id],kd=kind(e.id),t=topSet(e,e.id),kg=t?t[0]:0;
+    const txt=kd==="kg"&&kg?(p.dec==="up"?`↑ ${kgTxt(kg+S.step)} kg`:p.dec==="down"?`↓ ${kgTxt(Math.max(0,kg-S.step))} kg`:`= ${kgTxt(kg)} kg`):(p.dec==="up"?"↑ Harder":p.dec==="down"?"↓ Easier":"= Same");
+    return`<li><span>${esc(EX[e.id].name)}</span><span class="nxv ${p.dec}">${txt}</span></li>`}).join("")}</ul>`:""}
   ${fresh?`<p class="muted center">Next in your rotation: <b>${esc(prog(s.place)[S.next].title.replace(" (no gym)",""))}</b></p><button class="btn pri big" data-done>Done</button>`:`${s.imported?'<p class="fine">Imported from V-Taper Coach, so there is no duration for this session.</p>':""}<button class="btn ghost danger-t" data-del>Delete this workout</button>`}`,
   (b,close)=>{const dn=b.querySelector("[data-done]");if(dn)dn.onclick=close;
     const del=b.querySelector("[data-del]");if(del)del.onclick=()=>{close();confirmSheet("Delete this workout?","Its sets are removed from your history and charts. This can't be undone.","Delete",()=>{deleteSession(s.id)},true)}})}
